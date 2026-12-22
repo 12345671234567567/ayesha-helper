@@ -520,8 +520,60 @@ def find_status(guild: discord.Guild) -> discord.VoiceChannel | None:
 @bot.tree.command(description="Decorate the whole server in pink and green")
 @app_commands.guild_only()
 @app_commands.default_permissions(administrator=True)
-async def design(interaction: discord.Interaction) -> None:
-    await interaction.response.defer(ephemeral=True, thinking=True)
+@app_commands.describe(wipe="Delete the existing channels first (server owner only, permanent)")
+async def design(interaction: discord.Interaction, wipe: bool = False) -> None:
+    if not wipe:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await decorate(interaction)
+    elif interaction.user.id != interaction.guild.owner_id:
+        await reply(interaction, "Only the server owner can wipe channels.")
+    else:
+        await interaction.response.send_message(
+            "⚠️ This permanently deletes every channel and category except this one, including "
+            "all messages, open tickets and saved transcripts. Roles and members stay.",
+            view=ConfirmWipe(), ephemeral=True)
+
+
+async def wipe_channels(guild: discord.Guild, keep_id: int) -> list[str]:
+    """Delete everything except one channel. Returns the names Discord refused to delete."""
+    failed, gone = [], []
+    for channel in list(guild.channels):
+        if channel.id == keep_id:
+            continue
+        try:
+            await channel.delete(reason="/design wipe")
+            gone.append(channel.id)
+        except discord.NotFound:
+            gone.append(channel.id)
+        except discord.HTTPException:  # no access, or required by a Community server
+            failed.append(channel.name)
+    for _ in range(100):  # wait for the cache to catch up before rebuilding
+        if not any(guild.get_channel(i) for i in gone):
+            return failed
+        await asyncio.sleep(0.1)
+    raise RuntimeError("Discord has not confirmed the deletions yet. Run /design again.")
+
+
+class ConfirmWipe(discord.ui.View):
+    def __init__(self) -> None:
+        super().__init__(timeout=60)
+
+    @discord.ui.button(label="Yes, delete and redesign", emoji="🧹", style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        self.stop()
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        failed = await wipe_channels(interaction.guild, interaction.channel_id)
+        if failed:
+            await reply(interaction, f"Couldn't delete: {', '.join(failed)[:1500]}")
+        await decorate(interaction)
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        self.stop()
+        await interaction.response.edit_message(content="Nothing was deleted.", view=None)
+
+
+async def decorate(interaction: discord.Interaction) -> None:
     guild = interaction.guild
     staff = await build_oz(guild)
     cfg = guild_cfg(guild)
