@@ -48,8 +48,9 @@ def guild_cfg(guild: discord.Guild) -> dict:
 
 
 def embed(title: str, text: str, colour: discord.Colour = PINK) -> discord.Embed:
-    e = discord.Embed(title=title, description=text, colour=colour)
-    e.set_footer(text="🫧 pink goes good with green 💚")
+    ribbon = "୨୧ ┈┈┈┈┈┈┈┈┈┈┈┈ ୨୧"
+    e = discord.Embed(title=title, description=f"{ribbon}\n{text}\n{ribbon}", colour=colour)
+    e.set_footer(text="🎀 pink goes good with green 💚 ˚₊‧꒰ა ♡ ໒꒱‧₊˚")
     return e
 
 
@@ -77,36 +78,65 @@ async def log(guild: discord.Guild, e: discord.Embed, file: discord.File | None 
 
 # ---------------------------------------------------------------- art
 
+def draw_heart(art: ImageDraw.ImageDraw, x: float, y: float, r: float, fill: tuple) -> None:
+    art.ellipse([x - r, y - r * 0.8, x, y + r * 0.2], fill=fill)
+    art.ellipse([x, y - r * 0.8, x + r, y + r * 0.2], fill=fill)
+    art.polygon([(x - r * 0.96, y - r * 0.1), (x + r * 0.96, y - r * 0.1), (x, y + r)], fill=fill)
+
+
+def draw_bow(art: ImageDraw.ImageDraw, x: float, y: float, s: float, fill: tuple, edge: tuple) -> None:
+    for side in (-1, 1):
+        art.polygon([(x, y), (x + side * s * .5, y + s * 1.1), (x + side * s * .9, y + s * .8)],
+                    fill=fill, outline=edge, width=4)
+        art.polygon([(x, y), (x + side * s * 1.3, y - s * .7), (x + side * s * 1.5, y),
+                     (x + side * s * 1.3, y + s * .5)], fill=fill, outline=edge, width=4)
+    art.ellipse([x - s * .3, y - s * .3, x + s * .3, y + s * .3], fill=fill, outline=edge, width=4)
+
+
 def draw_banner(title: str, subtitle: str) -> io.BytesIO:
-    """Pink-to-emerald gradient with bubbles and sparkles."""
-    w, h = 1200, 360
-    left, right = PINK.to_rgb(), EMERALD.to_rgb()
+    """Pastel banner with lace trim, bows, hearts, bubbles and sparkles."""
+    w, h = 2400, 720  # drawn at double size, then shrunk for smooth edges
+    pink, mint, deep, white = (255, 190, 220), (170, 232, 200), (16, 110, 78), (255, 255, 255)
     img = Image.new("RGB", (w, h))
     draw = ImageDraw.Draw(img)
     for x in range(w):
         t = x / (w - 1)
-        draw.line([(x, 0), (x, h)], fill=tuple(round(a + (b - a) * t) for a, b in zip(left, right)))
+        draw.line([(x, 0), (x, h)], fill=tuple(round(a + (b - a) * t) for a, b in zip(pink, mint)))
     art = ImageDraw.Draw(img, "RGBA")
     rng = random.Random(title)  # same title, same artwork
-    for _ in range(28):
-        x, y, r = rng.randrange(w), rng.randrange(h), rng.randrange(10, 55)
-        art.ellipse([x - r, y - r, x + r, y + r], fill=(255, 255, 255, 35), outline=(255, 255, 255, 150), width=3)
-        art.ellipse([x - r // 2, y - r // 2, x - r // 5, y - r // 5], fill=(255, 255, 255, 170))
-    for _ in range(40):
-        x, y, r = rng.randrange(w), rng.randrange(h), rng.randrange(4, 14)
-        art.polygon([(x, y - r), (x + r // 4, y - r // 4), (x + r, y), (x + r // 4, y + r // 4),
-                     (x, y + r), (x - r // 4, y + r // 4), (x - r, y), (x - r // 4, y - r // 4)],
-                    fill=(255, 255, 255, 210))
-    art.rounded_rectangle([110, 75, w - 110, h - 75], radius=50, fill=(20, 50, 38, 170),
-                          outline=(255, 214, 232, 255), width=5)
-    for text, y, size, colour in ((title, 155, 72, (255, 214, 232)), (subtitle, 235, 34, (190, 245, 215))):
+    for _ in range(26):
+        x, y, r = rng.randrange(w), rng.randrange(h), rng.randrange(25, 90)
+        art.ellipse([x - r, y - r, x + r, y + r], fill=(*white, 50), outline=(*white, 200), width=5)
+        art.ellipse([x - r // 2, y - r // 2, x - r // 6, y - r // 6], fill=(*white, 220))
+    for _ in range(34):
+        x, y, r = rng.randrange(w), rng.randrange(h), rng.randrange(14, 34)
+        draw_heart(art, x, y, r, rng.choice([(244, 126, 176, 200), (*white, 220), (60, 170, 125, 170)]))
+    for _ in range(45):
+        x, y, r = rng.randrange(w), rng.randrange(h), rng.randrange(8, 26)
+        art.polygon([(x, y - r), (x + r / 4, y - r / 4), (x + r, y), (x + r / 4, y + r / 4),
+                     (x, y + r), (x - r / 4, y + r / 4), (x - r, y), (x - r / 4, y - r / 4)], fill=white)
+    for x in range(0, w + 1, 80):  # lace trim
+        for y in (0, h):
+            art.ellipse([x - 48, y - 48, x + 48, y + 48], fill=white)
+            art.ellipse([x - 10, y - 10 + (24 if y == 0 else -24), x + 10, y + 10 + (24 if y == 0 else -24)],
+                        fill=(244, 150, 190))
+    art.rounded_rectangle([250, 165, w - 250, h - 150], radius=190, fill=(255, 250, 244, 238),
+                          outline=(244, 126, 176), width=10)
+    art.rounded_rectangle([278, 193, w - 278, h - 178], radius=165, outline=(60, 170, 125), width=4)
+    draw_bow(art, w / 2, 165, 70, (244, 140, 188), (190, 70, 125))
+    for x in (250, w - 250):
+        draw_heart(art, x, (h + 15) / 2, 55, (244, 126, 176))
+        draw_heart(art, x, (h + 15) / 2, 28, (255, 214, 232))
+    for text, y, size, colour in ((title, 345, 140, deep), (subtitle, 475, 64, (196, 70, 128))):
         font = ImageFont.load_default(size)
-        while draw.textlength(text, font=font) > w - 300 and size > 20:
-            size -= 4
+        while draw.textlength(text, font=font) > w - 720 and size > 40:
+            size -= 6
             font = ImageFont.load_default(size)
-        art.text((w / 2, y), text, font=font, fill=colour, anchor="mm")
+        if size > 100:  # pink drop shadow on the big title
+            art.text((w / 2 + 6, y + 7), text, font=font, fill=(255, 170, 208), anchor="mm")
+        art.text((w / 2, y), text, font=font, fill=colour, anchor="mm", stroke_width=1, stroke_fill=colour)
     out = io.BytesIO()
-    img.save(out, "PNG")
+    img.resize((1200, 360), Image.LANCZOS).save(out, "PNG")
     out.seek(0)
     return out
 
@@ -258,6 +288,47 @@ class SortingButton(discord.ui.Button):
         await reply(interaction, f"You're giving {name}: {pink}% pink, {100 - pink}% green.")
 
 
+# panel key: (environment variable, banner title, banner subtitle, heading, text)
+SCRIPTS = {
+    "main": ("MAIN_SCRIPT", "MAIN SCRIPT", "from the Grimmerie", "📜 Main Script Panel",
+             "Press the button to get the main script."),
+    "skin": ("SKIN_SCRIPT", "SKIN CHANGER", "pink or green, your pick", "🎨 Skin Changer Panel",
+             "Press the button to get the skin changer."),
+}
+
+
+class ScriptButton(discord.ui.Button):
+    def __init__(self, key: str) -> None:
+        super().__init__(label="Get script", emoji="✨",
+                         style=discord.ButtonStyle.success, custom_id=f"wicked:script:{key}")
+        self.key = key
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        cfg = guild_cfg(interaction.guild)
+        if not (is_staff(interaction.user) or interaction.user.get_role(cfg.get("student_role", 0))):
+            await reply(interaction, "Enroll at Shiz first. If you have, ask an admin to run /design.")
+            return
+        script = os.getenv(SCRIPTS[self.key][0], "").strip()
+        if not script:
+            await reply(interaction, "This script hasn't been added yet.")
+        elif len(script) <= 1900 and "```" not in script:
+            await reply(interaction, f"```lua\n{script}\n```")
+        else:
+            file = discord.File(io.BytesIO(script.encode("utf-8")), filename=f"{self.key}.lua")
+            await interaction.response.send_message(file=file, ephemeral=True)
+
+
+def script_view(key: str) -> discord.ui.View:
+    view = discord.ui.View(timeout=None)
+    view.add_item(ScriptButton(key))
+    return view
+
+
+def script_card(key: str) -> tuple:
+    _, title, subtitle, heading, text = SCRIPTS[key]
+    return title, subtitle, heading, text, PINK if key == "skin" else EMERALD, script_view(key)
+
+
 def hub_view() -> discord.ui.View:
     """Enroll, ticket and sorting buttons on one message."""
     view = discord.ui.View(timeout=None)
@@ -278,7 +349,7 @@ class WickedBot(commands.Bot):
                          allowed_mentions=discord.AllowedMentions(everyone=False, roles=False))
 
     async def setup_hook(self) -> None:
-        for view in (VerifyView(), TicketView(), CloseView(), hub_view()):
+        for view in (VerifyView(), TicketView(), CloseView(), hub_view(), script_view("main"), script_view("skin")):
             self.add_view(view)  # buttons keep working after restarts
         await self.tree.sync()
 
@@ -409,6 +480,8 @@ LAYOUT = [
     ("scripts", "˚₊‧ 🪄 SCRIPTING ‧₊˚", None, [
         ("˚₊📚・scripting-resources", "news", "Guides and resources.", None),
         ("˚₊📜・script-list", "news", "Available scripts are listed here.", None),
+        ("˚₊✨・main-script", "news", None, None),
+        ("˚₊🎨・skin-changer", "news", None, None),
     ]),
     ("giveaways", "˚₊‧ 🎁 GIVEAWAYS ‧₊˚", None, [
         ("˚₊🎁・giveaway", "news", "Giveaways are posted here.", None),
@@ -517,6 +590,8 @@ async def design(interaction: discord.Interaction) -> None:
                "💚 Ask the Wizard", "Need help? Open a private ticket below.", EMERALD, TicketView())
     await show(channel_named("panel"), "CONTROL PANEL", "everything in one place", "🎛️ Oz Control Panel",
                "Enroll, open a ticket or get sorted.", PINK, hub_view())
+    for key, name in (("main", "main-script"), ("skin", "skin-changer")):
+        await show(channel_named(name), *script_card(key))
     await reply(interaction, f"✨ Oz is decorated! Say hi in {general.mention}.")
 
 
@@ -540,7 +615,8 @@ async def status(interaction: discord.Interaction, state: str) -> None:
 @app_commands.describe(title="Custom panels only", message="Custom panels only",
                        link="Custom panels only: adds a button that opens this https link")
 @app_commands.choices(kind=[app_commands.Choice(name=n, value=v) for n, v in (
-    ("everything", "all"), ("verify", "verify"), ("tickets", "ticket"), ("custom", "custom"))])
+    ("everything", "all"), ("verify", "verify"), ("tickets", "ticket"), ("main script", "main"),
+    ("skin changer", "skin"), ("custom", "custom"))])
 async def panel(interaction: discord.Interaction, kind: str, channel: discord.TextChannel,
                 title: app_commands.Range[str, 1, 200] | None = None,
                 message: app_commands.Range[str, 1, 2000] | None = None,
@@ -569,6 +645,8 @@ async def panel(interaction: discord.Interaction, kind: str, channel: discord.Te
                        "Press the button and type the spell to unlock Oz.", PINK, VerifyView()),
             "ticket": ("ASK THE WIZARD", "private help desk", "💚 Ask the Wizard",
                        "Need help? Open a private ticket below.", EMERALD, TicketView()),
+            "main": script_card("main"),
+            "skin": script_card("skin"),
         }[kind]
     try:
         await show(channel, *card)
