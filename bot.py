@@ -10,6 +10,7 @@ from pathlib import Path
 import discord
 from discord import app_commands
 from discord.ext import commands
+from PIL import Image, ImageDraw, ImageFont
 
 PINK = discord.Colour(0xF4A6C8)
 EMERALD = discord.Colour(0x0F8A5F)
@@ -72,6 +73,47 @@ async def log(guild: discord.Guild, e: discord.Embed, file: discord.File | None 
     except discord.HTTPException:
         logging.exception("Could not write to the log channel")
         return False
+
+
+# ---------------------------------------------------------------- art
+
+def draw_banner(title: str, subtitle: str) -> io.BytesIO:
+    """Pink-to-emerald gradient with bubbles and sparkles."""
+    w, h = 1200, 360
+    left, right = PINK.to_rgb(), EMERALD.to_rgb()
+    img = Image.new("RGB", (w, h))
+    draw = ImageDraw.Draw(img)
+    for x in range(w):
+        t = x / (w - 1)
+        draw.line([(x, 0), (x, h)], fill=tuple(round(a + (b - a) * t) for a, b in zip(left, right)))
+    art = ImageDraw.Draw(img, "RGBA")
+    rng = random.Random(title)  # same title, same artwork
+    for _ in range(28):
+        x, y, r = rng.randrange(w), rng.randrange(h), rng.randrange(10, 55)
+        art.ellipse([x - r, y - r, x + r, y + r], fill=(255, 255, 255, 35), outline=(255, 255, 255, 150), width=3)
+        art.ellipse([x - r // 2, y - r // 2, x - r // 5, y - r // 5], fill=(255, 255, 255, 170))
+    for _ in range(40):
+        x, y, r = rng.randrange(w), rng.randrange(h), rng.randrange(4, 14)
+        art.polygon([(x, y - r), (x + r // 4, y - r // 4), (x + r, y), (x + r // 4, y + r // 4),
+                     (x, y + r), (x - r // 4, y + r // 4), (x - r, y), (x - r // 4, y - r // 4)],
+                    fill=(255, 255, 255, 210))
+    art.rounded_rectangle([110, 75, w - 110, h - 75], radius=50, fill=(20, 50, 38, 170),
+                          outline=(255, 214, 232, 255), width=5)
+    for text, y, size, colour in ((title, 155, 72, (255, 214, 232)), (subtitle, 235, 34, (190, 245, 215))):
+        font = ImageFont.load_default(size)
+        while draw.textlength(text, font=font) > w - 300 and size > 20:
+            size -= 4
+            font = ImageFont.load_default(size)
+        art.text((w / 2, y), text, font=font, fill=colour, anchor="mm")
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    out.seek(0)
+    return out
+
+
+async def banner_file(title: str, subtitle: str) -> discord.File:
+    data = await asyncio.to_thread(draw_banner, title, subtitle)
+    return discord.File(data, filename="banner.png")
 
 
 # ---------------------------------------------------------------- verify
@@ -234,7 +276,9 @@ class WickedBot(commands.Bot):
                   f"Head to {verify} to enroll at Shiz.")
         e.set_thumbnail(url=member.display_avatar.url)
         e.add_field(name="Student number", value=str(member.guild.member_count))
-        await channel.send(member.mention, embed=e)
+        e.set_image(url="attachment://banner.png")
+        await channel.send(member.mention, embed=e,
+                           file=await banner_file("WELCOME TO OZ", "a new student has floated in"))
 
     async def on_member_remove(self, member: discord.Member) -> None:
         await log(member.guild, embed("Flew west 🧹", f"**{member}** left the server.", EMERALD))
@@ -266,7 +310,11 @@ async def post_panel(channel: discord.TextChannel, e: discord.Embed, view: disco
 @app_commands.default_permissions(administrator=True)
 async def setup(interaction: discord.Interaction) -> None:
     await interaction.response.defer(ephemeral=True, thinking=True)
-    guild = interaction.guild
+    staff = await build_oz(interaction.guild)
+    await reply(interaction, f"✨ Oz is ready. Give your helpers the {staff.mention} role.")
+
+
+async def build_oz(guild: discord.Guild) -> discord.Role:
     student = await get_role(guild, "student_role", STUDENT_ROLE, PINK)
     staff = await get_role(guild, "staff_role", STAFF_ROLE, EMERALD)
 
@@ -298,7 +346,84 @@ async def setup(interaction: discord.Interaction) -> None:
                                    "Press the button and type the spell to unlock Oz."), VerifyView())
     await post_panel(panel, embed("💚 Ask the Wizard",
                                   "Need help? Open a private ticket below.", EMERALD), TicketView())
-    await reply(interaction, f"✨ Oz is ready. Give your helpers the {staff.mention} role.")
+    return staff
+
+
+async def show(channel: discord.TextChannel, title: str, subtitle: str, heading: str, text: str,
+               colour: discord.Colour, view: discord.ui.View | None = None) -> None:
+    """Post a bannered card, or restyle the one already there."""
+    e = embed(heading, text, colour)
+    e.set_image(url="attachment://banner.png")
+    file = await banner_file(title, subtitle)
+    extra = {"view": view} if view else {}
+    async for message in channel.history(limit=50):
+        if message.author == channel.guild.me and message.embeds and message.embeds[0].title == heading:
+            await message.edit(embed=e, attachments=[file], **extra)
+            return
+    await channel.send(embed=e, file=file, **extra)
+
+
+@bot.tree.command(description="Decorate the whole server in pink and green")
+@app_commands.guild_only()
+@app_commands.default_permissions(administrator=True)
+async def design(interaction: discord.Interaction) -> None:
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    guild = interaction.guild
+    staff = await build_oz(guild)
+    cfg = guild_cfg(guild)
+    student = guild.get_role(cfg["student_role"])
+
+    Over = discord.PermissionOverwrite
+    hidden = Over(view_channel=False)
+    read = Over(view_channel=True, send_messages=False, read_message_history=True)
+    talk = Over(view_channel=True, send_messages=True, read_message_history=True)
+    me = Over(view_channel=True, send_messages=True, embed_links=True,
+              attach_files=True, read_message_history=True)
+    public = {guild.default_role: read, guild.me: me}
+    news = {guild.default_role: hidden, student: read, staff: talk, guild.me: me}
+    chat = {guild.default_role: hidden, student: talk, staff: talk, guild.me: me}
+
+    async def category(name: str) -> discord.CategoryChannel:
+        return discord.utils.get(guild.categories, name=name) or await guild.create_category(name)
+
+    async def text(name: str, cat: discord.CategoryChannel, overwrites: dict) -> discord.TextChannel:
+        found = discord.utils.get(guild.text_channels, name=name)
+        return found or await guild.create_text_channel(name, category=cat, overwrites=overwrites)
+
+    city = await category("🫧 ˚｡ THE EMERALD CITY ｡˚ 🫧")
+    commons = await category("💚 ˚｡ SHIZ COMMONS ｡˚ 💚")
+    wizard = await category("🪄 ˚｡ THE WIZARD'S OFFICE ｡˚ 🪄")
+
+    for key, cat in (("welcome", city), ("verify", city), ("ticket_panel", wizard), ("logs", wizard)):
+        await guild.get_channel(cfg[key]).edit(category=cat)
+
+    rules = await text("📖・the-grimmerie", city, public)
+    news_ch = await text("📣・oz-announcements", city, news)
+    general = await text("💗・general", commons, chat)
+    await text("🌸・pink-and-green-pics", commons, chat)
+    await text("🤖・clockwork-commands", commons, chat)
+    if not discord.utils.get(guild.voice_channels, name="🎀 Ozdust Ballroom"):
+        await guild.create_voice_channel("🎀 Ozdust Ballroom", category=commons, overwrites={
+            guild.default_role: hidden, student: Over(view_channel=True),
+            staff: Over(view_channel=True), guild.me: Over(view_channel=True)})
+
+    verify = guild.get_channel(cfg["verify"])
+    panel = guild.get_channel(cfg["ticket_panel"])
+    await show(guild.get_channel(cfg["welcome"]), "WELCOME TO OZ", "pink goes good with green",
+               "🫧 Welcome to the Emerald City",
+               f"New here? Enroll in {verify.mention} to unlock the server.", PINK)
+    await show(rules, "THE GRIMMERIE", "house rules", "📖 House Rules",
+               "💗 Be kind.\n💚 No spam or self-promo.\n💗 Keep it safe for everyone.\n"
+               "💚 Listen to the Wizard's Guard.", EMERALD)
+    await show(news_ch, "ANNOUNCEMENTS", "news from the Emerald City", "📣 Hear ye, Oz",
+               "Server news and events land here.", PINK)
+    await show(general, "SHIZ COMMONS", "come say hi", "💗 General Chat",
+               "Introduce yourself! Are you more pink or green today?", EMERALD)
+    await show(verify, "SHIZ UNIVERSITY", "enrollment is open", "🪄 Shiz University Enrollment",
+               "Press the button and type the spell to unlock Oz.", PINK, VerifyView())
+    await show(panel, "ASK THE WIZARD", "private help desk", "💚 Ask the Wizard",
+               "Need help? Open a private ticket below.", EMERALD, TicketView())
+    await reply(interaction, f"✨ Oz is decorated! Say hi in {general.mention}.")
 
 
 @bot.tree.command(description="Find out if you're more Glinda or Elphaba")
@@ -315,8 +440,11 @@ async def sorting(interaction: discord.Interaction) -> None:
 async def announce(interaction: discord.Interaction, channel: discord.TextChannel,
                    title: app_commands.Range[str, 1, 200],
                    message: app_commands.Range[str, 1, 2000]) -> None:
+    await interaction.response.defer(ephemeral=True, thinking=True)
     try:
-        await channel.send(embed=embed(f"📣 {title}", message))
+        e = embed(f"📣 {title}", message)
+        e.set_image(url="attachment://banner.png")
+        await channel.send(embed=e, file=await banner_file("ANNOUNCEMENT", "news from the Emerald City"))
     except discord.Forbidden:
         await reply(interaction, "I can't post in that channel.")
         return
