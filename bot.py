@@ -363,6 +363,64 @@ async def show(channel: discord.TextChannel, title: str, subtitle: str, heading:
     await channel.send(embed=e, file=file, **extra)
 
 
+# (channel name, access, card text, previous name)
+# access: news = staff post, chat = members post
+LAYOUT = [
+    ("status", "˚₊‧ 🟢 STATUS ‧₊˚", None, []),
+    ("rules", "˚₊‧ 🫧 RULES & REMINDERS ‧₊˚", "🫧 ˚｡ THE EMERALD CITY ｡˚ 🫧", [
+        ("˚₊📖・the-grimmerie", "news", None, "📖・the-grimmerie"),
+        ("˚₊🧹・naughty-list", "news", "Warnings and reminders from the Wizard's Guard.", None),
+    ]),
+    ("shop", "˚₊‧ 💎 PURCHASE HERE ‧₊˚", None, [
+        ("˚₊💳・payment", "news", "The owner posts payment methods here.", None),
+        ("˚₊📣・oz-announcements", "news", None, "📣・oz-announcements"),
+        ("˚₊🎁・discounts", "news", "Sales and offers land here.", None),
+        ("˚₊🗞️・updates", "news", "Release notes and changes.", None),
+    ]),
+    ("holiday", "❄️‧ WICKED HOLIDAY ‧❄️", None, [
+        ("❄️・holiday-news", "news", "Seasonal events in the Emerald City.", None),
+        ("🎄・holiday-chat", "chat", "Share your holiday plans!", None),
+        ("🎅・holiday-members", "chat", "Festive fits and member fun.", None),
+    ]),
+    ("tickets", "˚₊‧ 💚 TICKET HELP ‧₊˚", "🪄 ˚｡ THE WIZARD'S OFFICE ｡˚ 🪄", []),
+    ("scripts", "˚₊‧ 🪄 SCRIPTING ‧₊˚", None, [
+        ("˚₊📚・scripting-resources", "news", "Guides and resources.", None),
+        ("˚₊📜・script-list", "news", "Available scripts are listed here.", None),
+    ]),
+    ("giveaways", "˚₊‧ 🎁 GIVEAWAYS ‧₊˚", None, [
+        ("˚₊🎁・giveaway", "news", "Giveaways are posted here.", None),
+        ("˚₊🏆・giveaway-proof", "news", "Winners and proof.", None),
+    ]),
+    ("media", "˚₊‧ 🌸 SHOWCASE & PACKS ‧₊˚", None, [
+        ("˚₊✨・showcase", "chat", "Show off your setup.", None),
+        ("˚₊🌸・pink-and-green-pics", "chat", None, "🌸・pink-and-green-pics"),
+        ("˚₊⚙️・settings-pack", "news", "Settings packs.", None),
+        ("˚₊📦・script-pack", "news", "Script packs.", None),
+    ]),
+    ("vouches", "˚₊‧ ⭐ VOUCHES ‧₊˚", None, [
+        ("˚₊⭐・vouches", "chat", "Leave your honest review here.", None),
+    ]),
+    ("chat", "˚₊‧ 💗 SHIZ COMMONS ‧₊˚", "💚 ˚｡ SHIZ COMMONS ｡˚ 💚", [
+        ("˚₊💡・suggestions", "chat", "Tell us what Oz needs.", None),
+        ("˚₊💗・general", "chat", None, "💗・general"),
+        ("˚₊🤖・bot-commands", "chat", None, "🤖・clockwork-commands"),
+    ]),
+    ("services", "˚₊‧ 🎨 SERVICES ‧₊˚", None, [
+        ("˚₊🖼️・thumbnails", "chat", "Thumbnail requests and examples.", None),
+    ]),
+]
+STATUSES = {"working": "🟢・status-working", "updating": "🟡・status-updating", "down": "🔴・status-down"}
+
+
+def same(a: str, b: str | None) -> bool:
+    """Exact match, ignoring the invisible emoji selector Discord may drop."""
+    return b is not None and a.replace("\ufe0f", "") == b.replace("\ufe0f", "")
+
+
+def find_status(guild: discord.Guild) -> discord.VoiceChannel | None:
+    return next((c for c in guild.voice_channels if any(same(c.name, n) for n in STATUSES.values())), None)
+
+
 @bot.tree.command(description="Decorate the whole server in pink and green")
 @app_commands.guild_only()
 @app_commands.default_permissions(administrator=True)
@@ -379,51 +437,76 @@ async def design(interaction: discord.Interaction) -> None:
     talk = Over(view_channel=True, send_messages=True, read_message_history=True)
     me = Over(view_channel=True, send_messages=True, embed_links=True,
               attach_files=True, read_message_history=True)
-    public = {guild.default_role: read, guild.me: me}
-    news = {guild.default_role: hidden, student: read, staff: talk, guild.me: me}
-    chat = {guild.default_role: hidden, student: talk, staff: talk, guild.me: me}
+    access = {
+        "news": {guild.default_role: hidden, student: read, staff: talk, guild.me: me},
+        "chat": {guild.default_role: hidden, student: talk, staff: talk, guild.me: me},
+    }
 
-    async def category(name: str) -> discord.CategoryChannel:
-        return discord.utils.get(guild.categories, name=name) or await guild.create_category(name)
+    cats = {}
+    for position, (key, title, old, channels) in enumerate(LAYOUT):
+        cat = discord.utils.find(lambda c: same(c.name, title) or same(c.name, old), guild.categories)
+        cat = cat or await guild.create_category(title)
+        await cat.edit(name=title, position=position)
+        cats[key] = cat
+        for name, mode, card, previous in channels:
+            channel = discord.utils.find(
+                lambda c: same(c.name, name) or same(c.name, previous), guild.text_channels)
+            if channel is None:
+                channel = await guild.create_text_channel(name, category=cat, overwrites=access[mode])
+            else:
+                await channel.edit(name=name, category=cat)
+            if card:
+                label = name.split("・", 1)[1].replace("-", " ")
+                await show(channel, label.upper(), "Emerald City", f"✨ {label.title()}", card,
+                           PINK if position % 2 else EMERALD)
 
-    async def text(name: str, cat: discord.CategoryChannel, overwrites: dict) -> discord.TextChannel:
-        found = discord.utils.get(guild.text_channels, name=name)
-        return found or await guild.create_text_channel(name, category=cat, overwrites=overwrites)
+    for key, cat in (("welcome", "rules"), ("verify", "rules"), ("ticket_panel", "tickets"), ("logs", "tickets")):
+        await guild.get_channel(cfg[key]).edit(category=cats[cat])
 
-    city = await category("🫧 ˚｡ THE EMERALD CITY ｡˚ 🫧")
-    commons = await category("💚 ˚｡ SHIZ COMMONS ｡˚ 💚")
-    wizard = await category("🪄 ˚｡ THE WIZARD'S OFFICE ｡˚ 🪄")
-
-    for key, cat in (("welcome", city), ("verify", city), ("ticket_panel", wizard), ("logs", wizard)):
-        await guild.get_channel(cfg[key]).edit(category=cat)
-
-    rules = await text("📖・the-grimmerie", city, public)
-    news_ch = await text("📣・oz-announcements", city, news)
-    general = await text("💗・general", commons, chat)
-    await text("🌸・pink-and-green-pics", commons, chat)
-    await text("🤖・clockwork-commands", commons, chat)
+    see = {guild.default_role: hidden, student: Over(view_channel=True),
+           staff: Over(view_channel=True), guild.me: Over(view_channel=True)}
+    if find_status(guild) is None:
+        locked = {guild.default_role: Over(view_channel=True, connect=False),
+                  guild.me: Over(view_channel=True, connect=True)}
+        await guild.create_voice_channel(STATUSES["working"], category=cats["status"], overwrites=locked)
     if not discord.utils.get(guild.voice_channels, name="🎀 Ozdust Ballroom"):
-        await guild.create_voice_channel("🎀 Ozdust Ballroom", category=commons, overwrites={
-            guild.default_role: hidden, student: Over(view_channel=True),
-            staff: Over(view_channel=True), guild.me: Over(view_channel=True)})
+        await guild.create_voice_channel("🎀 Ozdust Ballroom", category=cats["chat"], overwrites=see)
 
+    def channel_named(end: str) -> discord.TextChannel:
+        full = next(n for *_, chans in LAYOUT for n, *_ in chans if n.endswith(f"・{end}"))
+        return discord.utils.find(lambda c: same(c.name, full), guild.text_channels)
+
+    rules, news, general = map(channel_named, ("the-grimmerie", "oz-announcements", "general"))
     verify = guild.get_channel(cfg["verify"])
-    panel = guild.get_channel(cfg["ticket_panel"])
     await show(guild.get_channel(cfg["welcome"]), "WELCOME TO OZ", "pink goes good with green",
                "🫧 Welcome to the Emerald City",
                f"New here? Enroll in {verify.mention} to unlock the server.", PINK)
     await show(rules, "THE GRIMMERIE", "house rules", "📖 House Rules",
                "💗 Be kind.\n💚 No spam or self-promo.\n💗 Keep it safe for everyone.\n"
                "💚 Listen to the Wizard's Guard.", EMERALD)
-    await show(news_ch, "ANNOUNCEMENTS", "news from the Emerald City", "📣 Hear ye, Oz",
+    await show(news, "ANNOUNCEMENTS", "news from the Emerald City", "📣 Hear ye, Oz",
                "Server news and events land here.", PINK)
     await show(general, "SHIZ COMMONS", "come say hi", "💗 General Chat",
                "Introduce yourself! Are you more pink or green today?", EMERALD)
     await show(verify, "SHIZ UNIVERSITY", "enrollment is open", "🪄 Shiz University Enrollment",
                "Press the button and type the spell to unlock Oz.", PINK, VerifyView())
-    await show(panel, "ASK THE WIZARD", "private help desk", "💚 Ask the Wizard",
-               "Need help? Open a private ticket below.", EMERALD, TicketView())
+    await show(guild.get_channel(cfg["ticket_panel"]), "ASK THE WIZARD", "private help desk",
+               "💚 Ask the Wizard", "Need help? Open a private ticket below.", EMERALD, TicketView())
     await reply(interaction, f"✨ Oz is decorated! Say hi in {general.mention}.")
+
+
+@bot.tree.command(description="Change the server status channel")
+@app_commands.guild_only()
+@app_commands.default_permissions(manage_guild=True)
+@app_commands.choices(state=[app_commands.Choice(name=k, value=k) for k in STATUSES])
+async def status(interaction: discord.Interaction, state: str) -> None:
+    channel = find_status(interaction.guild)
+    if channel is None:
+        await reply(interaction, "Run /design first.")
+        return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    await channel.edit(name=STATUSES[state])  # Discord limits renames to about 2 per 10 minutes
+    await reply(interaction, f"Status set to {state}.")
 
 
 @bot.tree.command(description="Find out if you're more Glinda or Elphaba")
