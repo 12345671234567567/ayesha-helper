@@ -12,18 +12,49 @@ from discord import app_commands
 from discord.ext import commands
 from PIL import Image, ImageDraw, ImageFont
 
-PINK = discord.Colour(0xF4A6C8)
-EMERALD = discord.Colour(0x0F8A5F)
+ROSE = discord.Colour(0xD4A5A0)
+SAGE = discord.Colour(0xA8B5A0)
 
 CONFIG_PATH = Path(__file__).with_name("config.json")
-STUDENT_ROLE = "Shiz Student"
-STAFF_ROLE = "Wizard's Guard"
+STUDENT_ROLE = "୨୧ member"
+STAFF_ROLE = "✦ Staff"
 NAMES = {
-    "welcome": "🫧・welcome-to-oz",
-    "verify": "🪄・shiz-enrollment",
-    "ticket_panel": "💚・ask-the-wizard",
-    "logs": "📜・grimmerie-logs",
-    "tickets": "Emerald City Tickets",
+    "welcome": "˚₊・welcome",
+    "verify": "˚₊・verify",
+    "ticket_panel": "˚₊・help-desk",
+    "logs": "˚₊・logs",
+    "tickets": "Tickets",
+}
+OLD_NAMES = {
+    "student_role": ("୨୧ Bunnies & MYs", "Shiz Student"),
+    "staff_role": ("Wizard's Guard",),
+    "welcome": ("welcome", "˚₊・welcome", "˚₊・welcome-to-oz"),
+    "verify": ("˚₊・verify", "˚₊・shiz-enrollment",),
+    "ticket_panel": ("˚₊・help-desk", "˚₊・ask-the-wizard",),
+    "logs": ("˚₊・logs", "˚₊・grimmerie-logs",),
+    "tickets": ("Tickets", "Emerald City Tickets"),
+}
+
+
+def plain(name: str) -> str:
+    """A name or title without emoji and leading decoration."""
+    kept = "".join(c for c in name if not (0x1F000 <= ord(c) <= 0x1FAFF
+                   or ord(c) in (0x2600, 0x2601, 0x2699, 0x26A0, 0x2728, 0x2744, 0x2B50, 0xFE0F)))
+    return kept.lstrip("˚₊ ")
+
+
+def find_old(items, key: str):
+    old = {plain(n) for n in OLD_NAMES[key]}
+    return discord.utils.find(lambda x: plain(x.name) in old, items)
+
+
+OLD_HEADINGS = {
+    "Welcome": ("Welcome, cutie", "Welcome to the Emerald City"),
+    "Latest News": ("Hear ye, Oz",),
+    "Get Verified": ("Shiz University Enrollment",),
+    "Help Desk": ("Ask the Wizard",),
+    "Control Panel": ("Oz Control Panel",),
+    "Warnings": ("Naughty List",),
 }
 
 
@@ -47,10 +78,10 @@ def guild_cfg(guild: discord.Guild) -> dict:
     return config.get(str(guild.id), {})
 
 
-def embed(title: str, text: str, colour: discord.Colour = PINK) -> discord.Embed:
-    ribbon = "୨୧ ┈┈┈┈┈┈┈┈┈┈┈┈ ୨୧"
+def embed(title: str, text: str, colour: discord.Colour = ROSE) -> discord.Embed:
+    ribbon = "⋆ ˚｡⋆୨୧˚ ˚୨୧⋆｡˚ ⋆"
     e = discord.Embed(title=title, description=f"{ribbon}\n{text}\n{ribbon}", colour=colour)
-    e.set_footer(text="🎀 pink goes good with green 💚 ˚₊‧꒰ა ♡ ໒꒱‧₊˚")
+    e.set_footer(text="⋆｡‧˚ʚ soft days ɞ˚‧｡⋆")
     return e
 
 
@@ -78,63 +109,41 @@ async def log(guild: discord.Guild, e: discord.Embed, file: discord.File | None 
 
 # ---------------------------------------------------------------- art
 
-def draw_heart(art: ImageDraw.ImageDraw, x: float, y: float, r: float, fill: tuple) -> None:
-    art.ellipse([x - r, y - r * 0.8, x, y + r * 0.2], fill=fill)
-    art.ellipse([x, y - r * 0.8, x + r, y + r * 0.2], fill=fill)
-    art.polygon([(x - r * 0.96, y - r * 0.1), (x + r * 0.96, y - r * 0.1), (x, y + r)], fill=fill)
-
-
-def draw_bow(art: ImageDraw.ImageDraw, x: float, y: float, s: float, fill: tuple, edge: tuple) -> None:
-    for side in (-1, 1):
-        art.polygon([(x, y), (x + side * s * .5, y + s * 1.1), (x + side * s * .9, y + s * .8)],
-                    fill=fill, outline=edge, width=4)
-        art.polygon([(x, y), (x + side * s * 1.3, y - s * .7), (x + side * s * 1.5, y),
-                     (x + side * s * 1.3, y + s * .5)], fill=fill, outline=edge, width=4)
-    art.ellipse([x - s * .3, y - s * .3, x + s * .3, y + s * .3], fill=fill, outline=edge, width=4)
-
-
 def draw_banner(title: str, subtitle: str) -> io.BytesIO:
-    """Pastel banner with lace trim, bows, hearts, bubbles and sparkles."""
+    """Soft sunset wash with a crescent moon, thin frame and small stars."""
     w, h = 2400, 720  # drawn at double size, then shrunk for smooth edges
-    pink, mint, deep, white = (255, 190, 220), (170, 232, 200), (16, 110, 78), (255, 255, 255)
+    stops = [(246, 238, 228), (232, 204, 198), (190, 199, 178)]  # cream, blush, sage
+    ink, cream = (92, 74, 68), (255, 251, 245)
     img = Image.new("RGB", (w, h))
     draw = ImageDraw.Draw(img)
     for x in range(w):
-        t = x / (w - 1)
-        draw.line([(x, 0), (x, h)], fill=tuple(round(a + (b - a) * t) for a, b in zip(pink, mint)))
+        t = x / (w - 1) * 2
+        i = min(int(t), 1)
+        draw.line([(x, 0), (x, h)],
+                  fill=tuple(round(a + (b - a) * (t - i)) for a, b in zip(stops[i], stops[i + 1])))
     art = ImageDraw.Draw(img, "RGBA")
     rng = random.Random(title)  # same title, same artwork
-    for _ in range(26):
-        x, y, r = rng.randrange(w), rng.randrange(h), rng.randrange(25, 90)
-        art.ellipse([x - r, y - r, x + r, y + r], fill=(*white, 50), outline=(*white, 200), width=5)
-        art.ellipse([x - r // 2, y - r // 2, x - r // 6, y - r // 6], fill=(*white, 220))
-    for _ in range(34):
-        x, y, r = rng.randrange(w), rng.randrange(h), rng.randrange(14, 34)
-        draw_heart(art, x, y, r, rng.choice([(244, 126, 176, 200), (*white, 220), (60, 170, 125, 170)]))
-    for _ in range(45):
-        x, y, r = rng.randrange(w), rng.randrange(h), rng.randrange(8, 26)
-        art.polygon([(x, y - r), (x + r / 4, y - r / 4), (x + r, y), (x + r / 4, y + r / 4),
-                     (x, y + r), (x - r / 4, y + r / 4), (x - r, y), (x - r / 4, y - r / 4)], fill=white)
-    for x in range(0, w + 1, 80):  # lace trim
-        for y in (0, h):
-            art.ellipse([x - 48, y - 48, x + 48, y + 48], fill=white)
-            art.ellipse([x - 10, y - 10 + (24 if y == 0 else -24), x + 10, y + 10 + (24 if y == 0 else -24)],
-                        fill=(244, 150, 190))
-    art.rounded_rectangle([250, 165, w - 250, h - 150], radius=190, fill=(255, 250, 244, 238),
-                          outline=(244, 126, 176), width=10)
-    art.rounded_rectangle([278, 193, w - 278, h - 178], radius=165, outline=(60, 170, 125), width=4)
-    draw_bow(art, w / 2, 165, 70, (244, 140, 188), (190, 70, 125))
-    for x in (250, w - 250):
-        draw_heart(art, x, (h + 15) / 2, 55, (244, 126, 176))
-        draw_heart(art, x, (h + 15) / 2, 28, (255, 214, 232))
-    for text, y, size, colour in ((title, 345, 140, deep), (subtitle, 475, 64, (196, 70, 128))):
+    for _ in range(70):
+        x, y, r = rng.randrange(w), rng.randrange(h), rng.randrange(5, 22)
+        art.polygon([(x, y - r), (x + r / 6, y - r / 6), (x + r, y), (x + r / 6, y + r / 6),
+                     (x, y + r), (x - r / 6, y + r / 6), (x - r, y), (x - r / 6, y - r / 6)],
+                    fill=(*cream, rng.randrange(150, 255)))
+    moon = Image.new("L", (w, h), 0)
+    mask = ImageDraw.Draw(moon)
+    mask.ellipse([190, 190, 450, 450], fill=255)
+    mask.ellipse([265, 155, 525, 415], fill=0)
+    img.paste(Image.new("RGB", (w, h), cream), mask=moon)
+    for x, y, r in ((1980, 560, 120), (2130, 520, 150), (2290, 575, 115), (2150, 610, 135)):
+        art.ellipse([x - r, y - r, x + r, y + r], fill=(*cream, 120))  # cloud
+    art.rectangle([45, 45, w - 45, h - 45], outline=(*cream, 255), width=5)
+    art.rectangle([65, 65, w - 65, h - 65], outline=(*cream, 150), width=2)
+    for text, y, size, colour in ((title.lower(), 330, 140, ink), (subtitle, 460, 56, (135, 108, 100))):
+        spaced = " ".join(text) if size > 100 else text
         font = ImageFont.load_default(size)
-        while draw.textlength(text, font=font) > w - 720 and size > 40:
+        while draw.textlength(spaced, font=font) > w - 1100 and size > 40:
             size -= 6
             font = ImageFont.load_default(size)
-        if size > 100:  # pink drop shadow on the big title
-            art.text((w / 2 + 6, y + 7), text, font=font, fill=(255, 170, 208), anchor="mm")
-        art.text((w / 2, y), text, font=font, fill=colour, anchor="mm", stroke_width=1, stroke_fill=colour)
+        art.text((w / 2, y), spaced, font=font, fill=colour, anchor="mm")
     out = io.BytesIO()
     img.resize((1200, 360), Image.LANCZOS).save(out, "PNG")
     out.seek(0)
@@ -148,39 +157,39 @@ async def banner_file(title: str, subtitle: str) -> discord.File:
 
 # ---------------------------------------------------------------- verify
 
-class VerifyModal(discord.ui.Modal, title="Shiz University Enrollment"):
+class VerifyModal(discord.ui.Modal, title="Member Verification"):
     def __init__(self) -> None:
         super().__init__()
-        self.code = f"OZ-{random.randint(1000, 9999)}"
-        self.answer = discord.ui.TextInput(label=f"Type this spell: {self.code}", max_length=10)
+        self.code = f"ID-{random.randint(1000, 9999)}"
+        self.answer = discord.ui.TextInput(label=f"Type this code: {self.code}", max_length=10)
         self.add_item(self.answer)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         if self.answer.value.strip().upper() != self.code:
-            await reply(interaction, "🧹 That spell fizzled. Press the button and try again.")
+            await reply(interaction, "That code did not match. Press the button and try again.")
             return
         role = interaction.guild.get_role(guild_cfg(interaction.guild).get("student_role", 0))
         if role is None:
-            await reply(interaction, "The student role is missing. Ask an admin to run /setup.")
+            await reply(interaction, "The member role is missing. Ask an admin to run /setup.")
             return
         try:
             await interaction.user.add_roles(role, reason="Passed verification")
         except discord.Forbidden:
             await reply(interaction, "I can't give that role. Move my role above it in Server Settings.")
             return
-        await reply(interaction, "🫧 You're enrolled! Welcome to Shiz.")
-        await log(interaction.guild, embed("Student enrolled", interaction.user.mention, EMERALD))
+        await reply(interaction, "You're verified! Welcome in.")
+        await log(interaction.guild, embed("Member verified", interaction.user.mention, SAGE))
 
 
 class VerifyView(discord.ui.View):
     def __init__(self) -> None:
         super().__init__(timeout=None)
 
-    @discord.ui.button(label="Enroll at Shiz", emoji="🪄",
+    @discord.ui.button(label="Verify me",
                        style=discord.ButtonStyle.success, custom_id="wicked:verify")
     async def verify(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         if interaction.user.get_role(guild_cfg(interaction.guild).get("student_role", 0)):
-            await reply(interaction, "You're already enrolled, silly! 🫧")
+            await reply(interaction, "You're already verified!")
             return
         await interaction.response.send_modal(VerifyModal())
 
@@ -202,7 +211,7 @@ class ConfirmClose(discord.ui.View):
     def __init__(self) -> None:
         super().__init__(timeout=60)
 
-    @discord.ui.button(label="Yes, close it", emoji="🧹", style=discord.ButtonStyle.danger)
+    @discord.ui.button(label="Yes, close it", style=discord.ButtonStyle.danger)
     async def confirm(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         self.stop()
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -214,7 +223,7 @@ class ConfirmClose(discord.ui.View):
         data = io.BytesIO("\n".join(lines).encode("utf-8"))
         saved = await log(
             interaction.guild,
-            embed("Ticket closed", f"`{channel.name}` closed by {interaction.user.mention}", EMERALD),
+            embed("Ticket closed", f"`{channel.name}` closed by {interaction.user.mention}", SAGE),
             discord.File(data, filename=f"{channel.name}.txt"),
         )
         if not saved:
@@ -227,7 +236,7 @@ class CloseView(discord.ui.View):
     def __init__(self) -> None:
         super().__init__(timeout=None)
 
-    @discord.ui.button(label="Close ticket", emoji="🧹",
+    @discord.ui.button(label="Close ticket",
                        style=discord.ButtonStyle.danger, custom_id="wicked:close")
     async def close(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         if interaction.user.id != ticket_owner(interaction.channel) and not is_staff(interaction.user):
@@ -240,7 +249,7 @@ class TicketView(discord.ui.View):
     def __init__(self) -> None:
         super().__init__(timeout=None)
 
-    @discord.ui.button(label="Summon the Wizard", emoji="💚",
+    @discord.ui.button(label="Open a ticket",
                        style=discord.ButtonStyle.success, custom_id="wicked:ticket")
     async def open_ticket(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -268,7 +277,7 @@ class TicketView(discord.ui.View):
             )
         await channel.send(
             f"{user.mention} {staff.mention}",
-            embed=embed("The Wizard will see you now 💚", "Tell us what you need help with."),
+            embed=embed("Your ticket is open", "Tell us what you need help with."),
             view=CloseView(),
             allowed_mentions=discord.AllowedMentions(users=True, roles=True),
         )
@@ -279,34 +288,34 @@ class TicketView(discord.ui.View):
 
 class SortingButton(discord.ui.Button):
     def __init__(self) -> None:
-        super().__init__(label="Pink or Green?", emoji="🫧",
+        super().__init__(label="Sun or moon?",
                          style=discord.ButtonStyle.secondary, custom_id="wicked:sorting")
 
     async def callback(self, interaction: discord.Interaction) -> None:
         pink = random.randint(0, 100)
-        name = "Glinda 🫧" if pink >= 50 else "Elphaba 🧹"
-        await reply(interaction, f"You're giving {name}: {pink}% pink, {100 - pink}% green.")
+        name = "sun" if pink >= 50 else "moon"
+        await reply(interaction, f"Your vibe is {name}: {pink}% sunny, {100 - pink}% dreamy.")
 
 
 # panel key: (environment variable, banner title, banner subtitle, heading, text)
 SCRIPTS = {
-    "main": ("MAIN_SCRIPT", "MAIN SCRIPT", "from the Grimmerie", "📜 Main Script Panel",
+    "main": ("MAIN_SCRIPT", "MAIN SCRIPT", "ready when you are", "Main Script Panel",
              "Press the button to get the main script."),
-    "skin": ("SKIN_SCRIPT", "SKIN CHANGER", "pink or green, your pick", "🎨 Skin Changer Panel",
+    "skin": ("SKIN_SCRIPT", "SKIN CHANGER", "make it yours", "Skin Changer Panel",
              "Press the button to get the skin changer."),
 }
 
 
 class ScriptButton(discord.ui.Button):
     def __init__(self, key: str) -> None:
-        super().__init__(label="Get script", emoji="✨",
+        super().__init__(label="Get script",
                          style=discord.ButtonStyle.success, custom_id=f"wicked:script:{key}")
         self.key = key
 
     async def callback(self, interaction: discord.Interaction) -> None:
         cfg = guild_cfg(interaction.guild)
         if not (is_staff(interaction.user) or interaction.user.get_role(cfg.get("student_role", 0))):
-            await reply(interaction, "Enroll at Shiz first. If you have, ask an admin to run /design.")
+            await reply(interaction, "Get verified first. If you have, ask an admin to run /design.")
             return
         script = os.getenv(SCRIPTS[self.key][0], "").strip()
         if not script:
@@ -326,7 +335,7 @@ def script_view(key: str) -> discord.ui.View:
 
 def script_card(key: str) -> tuple:
     _, title, subtitle, heading, text = SCRIPTS[key]
-    return title, subtitle, heading, text, PINK if key == "skin" else EMERALD, script_view(key)
+    return title, subtitle, heading, text, ROSE if key == "skin" else SAGE, script_view(key)
 
 
 def hub_view() -> discord.ui.View:
@@ -340,7 +349,7 @@ def hub_view() -> discord.ui.View:
 
 # ---------------------------------------------------------------- bot
 
-class WickedBot(commands.Bot):
+class AestheticBot(commands.Bot):
     def __init__(self) -> None:
         intents = discord.Intents.default()
         intents.members = True
@@ -356,7 +365,7 @@ class WickedBot(commands.Bot):
     async def on_ready(self) -> None:
         logging.info("Logged in as %s", self.user)
         await self.change_presence(activity=discord.Activity(
-            type=discord.ActivityType.watching, name="over the Emerald City 💚"))
+            type=discord.ActivityType.watching, name="the clouds go by"))
 
     async def on_member_join(self, member: discord.Member) -> None:
         cfg = guild_cfg(member.guild)
@@ -364,31 +373,39 @@ class WickedBot(commands.Bot):
         if not isinstance(channel, discord.TextChannel):
             return
         verify = f"<#{cfg.get('verify', 0)}>"
-        e = embed("🫧 A new student has floated in! 🫧",
+        e = embed("Someone new is here ⋆",
                   f"Welcome to **{member.guild.name}**, {member.mention}!\n"
-                  f"Head to {verify} to enroll at Shiz.")
+                  f"Head to {verify} to get verified.")
         e.set_thumbnail(url=member.display_avatar.url)
-        e.add_field(name="Student number", value=str(member.guild.member_count))
+        e.add_field(name="Member number", value=str(member.guild.member_count))
         e.set_image(url="attachment://banner.png")
         await channel.send(member.mention, embed=e,
-                           file=await banner_file("WELCOME TO OZ", "a new student has floated in"))
+                           file=await banner_file("WELCOME", "so happy you are here"))
 
     async def on_member_remove(self, member: discord.Member) -> None:
-        await log(member.guild, embed("Flew west 🧹", f"**{member}** left the server.", EMERALD))
+        await log(member.guild, embed("Goodbye", f"**{member}** left the server.", SAGE))
 
 
-bot = WickedBot()
+bot = AestheticBot()
 
 
 async def get_role(guild: discord.Guild, key: str, name: str, colour: discord.Colour) -> discord.Role:
-    role = guild.get_role(guild_cfg(guild).get(key, 0)) or discord.utils.get(guild.roles, name=name)
-    return role or await guild.create_role(name=name, colour=colour)
+    role = (guild.get_role(guild_cfg(guild).get(key, 0)) or discord.utils.get(guild.roles, name=name)
+            or find_old(guild.roles, key))
+    if role is None:
+        return await guild.create_role(name=name, colour=colour)
+    await role.edit(name=name, colour=colour)
+    return role
 
 
 async def get_channel(guild: discord.Guild, key: str, overwrites: dict) -> discord.TextChannel:
     channel = (guild.get_channel(guild_cfg(guild).get(key, 0))
-               or discord.utils.get(guild.text_channels, name=NAMES[key]))
-    return channel or await guild.create_text_channel(NAMES[key], overwrites=overwrites)
+               or discord.utils.get(guild.text_channels, name=NAMES[key])
+               or find_old(guild.text_channels, key))
+    if channel is None:
+        return await guild.create_text_channel(NAMES[key], overwrites=overwrites)
+    await channel.edit(name=NAMES[key])
+    return channel
 
 
 async def post_panel(channel: discord.TextChannel, e: discord.Embed, view: discord.ui.View) -> None:
@@ -398,18 +415,18 @@ async def post_panel(channel: discord.TextChannel, e: discord.Embed, view: disco
     await channel.send(embed=e, view=view)
 
 
-@bot.tree.command(description="Create the Oz roles, channels and panels")
+@bot.tree.command(description="Create the roles, channels and panels")
 @app_commands.guild_only()
 @app_commands.default_permissions(administrator=True)
 async def setup(interaction: discord.Interaction) -> None:
     await interaction.response.defer(ephemeral=True, thinking=True)
     staff = await build_oz(interaction.guild)
-    await reply(interaction, f"✨ Oz is ready. Give your helpers the {staff.mention} role.")
+    await reply(interaction, f"Setup is ready. Give your helpers the {staff.mention} role.")
 
 
 async def build_oz(guild: discord.Guild) -> discord.Role:
-    student = await get_role(guild, "student_role", STUDENT_ROLE, PINK)
-    staff = await get_role(guild, "staff_role", STAFF_ROLE, EMERALD)
+    student = await get_role(guild, "student_role", STUDENT_ROLE, ROSE)
+    staff = await get_role(guild, "staff_role", STAFF_ROLE, SAGE)
 
     hidden = discord.PermissionOverwrite(view_channel=False)
     read_only = discord.PermissionOverwrite(view_channel=True, send_messages=False,
@@ -426,8 +443,11 @@ async def build_oz(guild: discord.Guild) -> discord.Role:
         guild.default_role: hidden, staff: read_only, guild.me: me})
     category = (guild.get_channel(guild_cfg(guild).get("tickets", 0))
                 or discord.utils.get(guild.categories, name=NAMES["tickets"])
+                or find_old(guild.categories, "tickets")
                 or await guild.create_category(NAMES["tickets"], overwrites={
                     guild.default_role: hidden, staff: read_only, guild.me: me}))
+
+    await category.edit(name=NAMES["tickets"])
 
     config[str(guild.id)] = {
         "student_role": student.id, "staff_role": staff.id, "welcome": welcome.id,
@@ -435,10 +455,10 @@ async def build_oz(guild: discord.Guild) -> discord.Role:
     }
     save_config()
 
-    await post_panel(verify, embed("🪄 Shiz University Enrollment",
-                                   "Press the button and type the spell to unlock Oz."), VerifyView())
-    await post_panel(panel, embed("💚 Ask the Wizard",
-                                  "Need help? Open a private ticket below.", EMERALD), TicketView())
+    await post_panel(verify, embed("Get Verified",
+                                   "Press the button and type the code to unlock the server."), VerifyView())
+    await post_panel(panel, embed("Help Desk",
+                                  "Need help? Open a private ticket below.", SAGE), TicketView())
     return staff
 
 
@@ -449,75 +469,83 @@ async def show(channel: discord.TextChannel, title: str, subtitle: str, heading:
     e.set_image(url="attachment://banner.png")
     file = await banner_file(title, subtitle)
     extra = {"view": view} if view else {}
-    async for message in channel.history(limit=50):
-        if message.author == channel.guild.me and message.embeds and message.embeds[0].title == heading:
-            await message.edit(embed=e, attachments=[file], **extra)
-            return
-    await channel.send(embed=e, file=file, **extra)
+    titles = {plain(t) for t in (heading, *OLD_HEADINGS.get(heading, ()))}
+    cards = [m async for m in channel.history(limit=50)
+             if m.author == channel.guild.me and m.embeds and plain(m.embeds[0].title or "") in titles]
+    if not cards:
+        await channel.send(embed=e, file=file, **extra)
+        return
+    await cards[0].edit(embed=e, attachments=[file], **extra)
+    for copy in cards[1:]:
+        await copy.delete()
 
 
 # (channel name, access, card text, previous name)
 # access: news = staff post, chat = members post
 LAYOUT = [
-    ("status", "˚₊‧ 🟢 STATUS ‧₊˚", None, []),
-    ("rules", "˚₊‧ 🫧 RULES & REMINDERS ‧₊˚", "🫧 ˚｡ THE EMERALD CITY ｡˚ 🫧", [
-        ("˚₊📖・the-grimmerie", "news", None, "📖・the-grimmerie"),
-        ("˚₊🧹・naughty-list", "news", "Warnings and reminders from the Wizard's Guard.", None),
+    ("status", "˚₊‧ STATUS ‧₊˚", None, []),
+    ("rules", "˚₊‧ RULES & REMINDERS ‧₊˚", "˚₊‧ RULES & REMINDERS ‧₊˚", [
+        ("˚₊・rules", "news", None, "˚₊・the-grimmerie"),
+        ("˚₊・warnings", "news", "Warnings and reminders from the staff.", "˚₊・naughty-list"),
     ]),
-    ("shop", "˚₊‧ 💎 PURCHASE HERE ‧₊˚", None, [
-        ("˚₊🎛️・panel", "news", None, None),
-        ("˚₊💳・payment", "news", "The owner posts payment methods here.", None),
-        ("˚₊📣・oz-announcements", "news", None, "📣・oz-announcements"),
-        ("˚₊🎁・discounts", "news", "Sales and offers land here.", None),
-        ("˚₊🗞️・updates", "news", "Release notes and changes.", None),
+    ("shop", "˚₊‧ PURCHASE HERE ‧₊˚", None, [
+        ("˚₊・panel", "news", None, None),
+        ("˚₊・payment", "news", "The owner posts payment methods here.", None),
+        ("˚₊・announcements", "news", None, "˚₊・oz-announcements"),
+        ("˚₊・discounts", "news", "Sales and offers land here.", None),
+        ("˚₊・updates", "news", "Release notes and changes.", None),
     ]),
-    ("holiday", "❄️‧ WICKED HOLIDAY ‧❄️", None, [
-        ("❄️・holiday-news", "news", "Seasonal events in the Emerald City.", None),
-        ("🎄・holiday-chat", "chat", "Share your holiday plans!", None),
-        ("🎅・holiday-members", "chat", "Festive fits and member fun.", None),
+    ("holiday", "˚₊‧ WINTER MOOD ‧₊˚", "‧ WICKED HOLIDAY ‧", [
+        ("˚₊・holiday-news", "news", "Seasonal events and surprises.", None),
+        ("˚₊・holiday-chat", "chat", "Share your holiday plans!", None),
+        ("˚₊・holiday-members", "chat", "Festive fits and member fun.", None),
     ]),
-    ("tickets", "˚₊‧ 💚 TICKET HELP ‧₊˚", "🪄 ˚｡ THE WIZARD'S OFFICE ｡˚ 🪄", []),
-    ("scripts", "˚₊‧ 🪄 SCRIPTING ‧₊˚", None, [
-        ("˚₊📚・scripting-resources", "news", "Guides and resources.", None),
-        ("˚₊📜・script-list", "news", "Available scripts are listed here.", None),
-        ("˚₊✨・main-script", "news", None, None),
-        ("˚₊🎨・skin-changer", "news", None, None),
+    ("tickets", "˚₊‧ TICKET HELP ‧₊˚", "˚₊‧ TICKET HELP ‧₊˚", []),
+    ("scripts", "˚₊‧ ✦ SCRIPTING ‧₊˚", "˚₊‧ SCRIPTING ‧₊˚", [
+        ("˚₊・scripting-resources", "news", "Guides and resources.", None),
+        ("˚₊・script-list", "news", "Available scripts are listed here.", None),
+        ("˚₊・main-script", "news", None, None),
+        ("˚₊・skin-changer", "news", None, None),
     ]),
-    ("giveaways", "˚₊‧ 🎁 GIVEAWAYS ‧₊˚", None, [
-        ("˚₊🎁・giveaway", "news", "Giveaways are posted here.", None),
-        ("˚₊🏆・giveaway-proof", "news", "Winners and proof.", None),
+    ("giveaways", "˚₊‧ GIVEAWAYS ‧₊˚", None, [
+        ("˚₊・giveaway", "news", "Giveaways are posted here.", None),
+        ("˚₊・giveaway-proof", "news", "Winners and proof.", None),
     ]),
-    ("media", "˚₊‧ 🌸 SHOWCASE & PACKS ‧₊˚", None, [
-        ("˚₊✨・showcase", "chat", "Show off your setup.", None),
-        ("˚₊🌸・pink-and-green-pics", "chat", None, "🌸・pink-and-green-pics"),
-        ("˚₊⚙️・settings-pack", "news", "Settings packs.", None),
-        ("˚₊📦・script-pack", "news", "Script packs.", None),
+    ("media", "˚₊‧ SHOWCASE & PACKS ‧₊˚", "˚₊‧ SHOWCASE & PACKS ‧₊˚", [
+        ("˚₊・showcase", "chat", "Show off your setup.", None),
+        ("˚₊・photo-dump", "chat", None, "˚₊・pink-and-green-pics"),
+        ("˚₊・settings-pack", "news", "Settings packs.", None),
+        ("˚₊・script-pack", "news", "Script packs.", None),
     ]),
-    ("vouches", "˚₊‧ ⭐ VOUCHES ‧₊˚", None, [
-        ("˚₊⭐・vouches", "chat", "Leave your honest review here.", None),
+    ("vouches", "˚₊‧ VOUCHES ‧₊˚", None, [
+        ("˚₊・vouches", "chat", "Leave your honest review here.", None),
     ]),
-    ("chat", "˚₊‧ 💗 SHIZ COMMONS ‧₊˚", "💚 ˚｡ SHIZ COMMONS ｡˚ 💚", [
-        ("˚₊💡・suggestions", "chat", "Tell us what Oz needs.", None),
-        ("˚₊💗・general", "chat", None, "💗・general"),
-        ("˚₊🤖・bot-commands", "chat", None, "🤖・clockwork-commands"),
+    ("chat", "˚₊‧ THE LOUNGE ‧₊˚", "˚₊‧ SHIZ COMMONS ‧₊˚", [
+        ("˚₊・suggestions", "chat", "Tell us what you want to see.", None),
+        ("˚₊・general", "chat", None, "˚₊・general"),
+        ("˚₊・bot-commands", "chat", None, "˚₊・clockwork-commands"),
     ]),
-    ("services", "˚₊‧ 🎨 SERVICES ‧₊˚", None, [
-        ("˚₊🖼️・thumbnails", "chat", "Thumbnail requests and examples.", None),
+    ("services", "˚₊‧ SERVICES ‧₊˚", None, [
+        ("˚₊・thumbnails", "chat", "Thumbnail requests and examples.", None),
     ]),
 ]
-STATUSES = {"working": "🟢・status-working", "updating": "🟡・status-updating", "down": "🔴・status-down"}
+STATUSES = {"working": "˚₊・status-working", "updating": "˚₊・status-updating", "down": "˚₊・status-down"}
 
 
 def same(a: str, b: str | None) -> bool:
-    """Exact match, ignoring the invisible emoji selector Discord may drop."""
-    return b is not None and a.replace("\ufe0f", "") == b.replace("\ufe0f", "")
+    """Exact match, ignoring emoji and leading decoration."""
+    return b is not None and plain(a) == plain(b)
+
+
+def words(name: str) -> str:
+    return "".join(c for c in name.lower() if "a" <= c <= "z")
 
 
 def find_status(guild: discord.Guild) -> discord.VoiceChannel | None:
     return next((c for c in guild.voice_channels if any(same(c.name, n) for n in STATUSES.values())), None)
 
 
-@bot.tree.command(description="Decorate the whole server in pink and green")
+@bot.tree.command(description="Decorate the whole server in a soft aesthetic")
 @app_commands.guild_only()
 @app_commands.default_permissions(administrator=True)
 @app_commands.describe(wipe="Delete the existing channels first (server owner only, permanent)")
@@ -529,7 +557,7 @@ async def design(interaction: discord.Interaction, wipe: bool = False) -> None:
         await reply(interaction, "Only the server owner can wipe channels.")
     else:
         await interaction.response.send_message(
-            "⚠️ This permanently deletes every channel and category except this one, including "
+            "This permanently deletes every channel and category except this one, including "
             "all messages, open tickets and saved transcripts. Roles and members stay.",
             view=ConfirmWipe(), ephemeral=True)
 
@@ -558,7 +586,7 @@ class ConfirmWipe(discord.ui.View):
     def __init__(self) -> None:
         super().__init__(timeout=60)
 
-    @discord.ui.button(label="Yes, delete and redesign", emoji="🧹", style=discord.ButtonStyle.danger)
+    @discord.ui.button(label="Yes, delete and redesign", style=discord.ButtonStyle.danger)
     async def confirm(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         self.stop()
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -592,7 +620,7 @@ async def decorate(interaction: discord.Interaction) -> None:
 
     cats = {}
     for position, (key, title, old, channels) in enumerate(LAYOUT):
-        cat = discord.utils.find(lambda c: same(c.name, title) or same(c.name, old), guild.categories)
+        cat = discord.utils.find(lambda c: words(c.name) in {words(title), words(old or title)}, guild.categories)
         cat = cat or await guild.create_category(title)
         await cat.edit(name=title, position=position)
         cats[key] = cat
@@ -604,12 +632,17 @@ async def decorate(interaction: discord.Interaction) -> None:
             else:
                 await channel.edit(name=name, category=cat)
             if card:
-                label = name.split("・", 1)[1].replace("-", " ")
-                await show(channel, label.upper(), "Emerald City", f"✨ {label.title()}", card,
-                           PINK if position % 2 else EMERALD)
+                label = name.split("˚₊・", 1)[1].replace("-", " ")
+                await show(channel, label.upper(), "soft days", f"{label.title()}", card,
+                           ROSE if position % 2 else SAGE)
 
     for key, cat in (("welcome", "rules"), ("verify", "rules"), ("ticket_panel", "tickets"), ("logs", "tickets")):
         await guild.get_channel(cfg[key]).edit(category=cats[cat])
+
+    status_channel = find_status(guild)
+    if status_channel:
+        state = next(n for n in STATUSES.values() if status_channel.name.endswith(n.split("・")[1]))
+        await status_channel.edit(name=state)
 
     see = {guild.default_role: hidden, student: Over(view_channel=True),
            staff: Over(view_channel=True), guild.me: Over(view_channel=True)}
@@ -617,34 +650,38 @@ async def decorate(interaction: discord.Interaction) -> None:
         locked = {guild.default_role: Over(view_channel=True, connect=False),
                   guild.me: Over(view_channel=True, connect=True)}
         await guild.create_voice_channel(STATUSES["working"], category=cats["status"], overwrites=locked)
-    if not discord.utils.get(guild.voice_channels, name="🎀 Ozdust Ballroom"):
-        await guild.create_voice_channel("🎀 Ozdust Ballroom", category=cats["chat"], overwrites=see)
+    voice = discord.utils.find(lambda c: plain(c.name) in ("listening-room", "Ozdust Ballroom"),
+                               guild.voice_channels)
+    if voice:
+        await voice.edit(name="listening-room")
+    else:
+        await guild.create_voice_channel("Ozdust Ballroom", category=cats["chat"], overwrites=see)
 
     def channel_named(end: str) -> discord.TextChannel:
-        full = next(n for *_, chans in LAYOUT for n, *_ in chans if n.endswith(f"・{end}"))
+        full = next(n for *_, chans in LAYOUT for n, *_ in chans if n.endswith(f"˚₊・{end}"))
         return discord.utils.find(lambda c: same(c.name, full), guild.text_channels)
 
-    rules, news, general = map(channel_named, ("the-grimmerie", "oz-announcements", "general"))
+    rules, news, general = map(channel_named, ("rules", "announcements", "general"))
     verify = guild.get_channel(cfg["verify"])
-    await show(guild.get_channel(cfg["welcome"]), "WELCOME TO OZ", "pink goes good with green",
-               "🫧 Welcome to the Emerald City",
-               f"New here? Enroll in {verify.mention} to unlock the server.", PINK)
-    await show(rules, "THE GRIMMERIE", "house rules", "📖 House Rules",
-               "💗 Be kind.\n💚 No spam or self-promo.\n💗 Keep it safe for everyone.\n"
-               "💚 Listen to the Wizard's Guard.", EMERALD)
-    await show(news, "ANNOUNCEMENTS", "news from the Emerald City", "📣 Hear ye, Oz",
-               "Server news and events land here.", PINK)
-    await show(general, "SHIZ COMMONS", "come say hi", "💗 General Chat",
-               "Introduce yourself! Are you more pink or green today?", EMERALD)
-    await show(verify, "SHIZ UNIVERSITY", "enrollment is open", "🪄 Shiz University Enrollment",
-               "Press the button and type the spell to unlock Oz.", PINK, VerifyView())
-    await show(guild.get_channel(cfg["ticket_panel"]), "ASK THE WIZARD", "private help desk",
-               "💚 Ask the Wizard", "Need help? Open a private ticket below.", EMERALD, TicketView())
-    await show(channel_named("panel"), "CONTROL PANEL", "everything in one place", "🎛️ Oz Control Panel",
-               "Enroll, open a ticket or get sorted.", PINK, hub_view())
+    await show(guild.get_channel(cfg["welcome"]), "WELCOME", "soft days",
+               "Welcome",
+               f"New here? Verify in {verify.mention} to unlock the server.", ROSE)
+    await show(rules, "RULES", "read me first", "House Rules",
+               "Be kind.\nNo spam or self-promo.\nKeep it safe for everyone.\n"
+               "Listen to the staff.", SAGE)
+    await show(news, "ANNOUNCEMENTS", "the latest", "Latest News",
+               "Server news and events land here.", ROSE)
+    await show(general, "THE LOUNGE", "come say hi", "General Chat",
+               "Introduce yourself! What are you listening to?", SAGE)
+    await show(verify, "VERIFY", "tap the button below", "Get Verified",
+               "Press the button and type the code to unlock the server.", ROSE, VerifyView())
+    await show(guild.get_channel(cfg["ticket_panel"]), "HELP DESK", "private tickets",
+               "Help Desk", "Need help? Open a private ticket below.", SAGE, TicketView())
+    await show(channel_named("panel"), "CONTROL PANEL", "everything in one place", "Control Panel",
+               "Verify, open a ticket or get sorted.", ROSE, hub_view())
     for key, name in (("main", "main-script"), ("skin", "skin-changer")):
         await show(channel_named(name), *script_card(key))
-    await reply(interaction, f"✨ Oz is decorated! Say hi in {general.mention}.")
+    await reply(interaction, f"All decorated! Say hi in {general.mention}.")
 
 
 @bot.tree.command(description="Change the server status channel")
@@ -684,19 +721,19 @@ async def panel(interaction: discord.Interaction, kind: str, channel: discord.Te
         view = None
         if link:
             view = discord.ui.View(timeout=None)
-            view.add_item(discord.ui.Button(label="Open", emoji="✨", url=link))
-        card = ("OZ PANEL", "Emerald City", title, message, PINK, view)
+            view.add_item(discord.ui.Button(label="Open", url=link))
+        card = ("PANEL", "soft days", title, message, ROSE, view)
     else:
         if not guild_cfg(interaction.guild):
             await reply(interaction, "Run /design first.")
             return
         card = {
-            "all": ("CONTROL PANEL", "everything in one place", "🎛️ Oz Control Panel",
-                    "Enroll, open a ticket or get sorted.", PINK, hub_view()),
-            "verify": ("SHIZ UNIVERSITY", "enrollment is open", "🪄 Shiz University Enrollment",
-                       "Press the button and type the spell to unlock Oz.", PINK, VerifyView()),
-            "ticket": ("ASK THE WIZARD", "private help desk", "💚 Ask the Wizard",
-                       "Need help? Open a private ticket below.", EMERALD, TicketView()),
+            "all": ("CONTROL PANEL", "everything in one place", "Control Panel",
+                    "Verify, open a ticket or get sorted.", ROSE, hub_view()),
+            "verify": ("VERIFY", "tap the button below", "Get Verified",
+                       "Press the button and type the code to unlock the server.", ROSE, VerifyView()),
+            "ticket": ("HELP DESK", "private tickets", "Help Desk",
+                       "Need help? Open a private ticket below.", SAGE, TicketView()),
             "main": script_card("main"),
             "skin": script_card("skin"),
         }[kind]
@@ -708,12 +745,12 @@ async def panel(interaction: discord.Interaction, kind: str, channel: discord.Te
     await reply(interaction, f"Panel is up in {channel.mention}.")
 
 
-@bot.tree.command(description="Find out if you're more Glinda or Elphaba")
+@bot.tree.command(description="Find out if your vibe is sun or moon")
 async def sorting(interaction: discord.Interaction) -> None:
     pink = random.randint(0, 100)
-    name, colour = ("Glinda 🫧", PINK) if pink >= 50 else ("Elphaba 🧹", EMERALD)
+    name, colour = ("sun", ROSE) if pink >= 50 else ("moon", SAGE)
     await interaction.response.send_message(embed=embed(
-        f"You're giving {name}", f"{pink}% pink · {100 - pink}% green", colour))
+        f"You're giving {name}", f"{pink}% sunny · {100 - pink}% dreamy", colour))
 
 
 @bot.tree.command(description="Send a themed announcement")
@@ -724,19 +761,19 @@ async def announce(interaction: discord.Interaction, channel: discord.TextChanne
                    message: app_commands.Range[str, 1, 2000]) -> None:
     await interaction.response.defer(ephemeral=True, thinking=True)
     try:
-        e = embed(f"📣 {title}", message)
+        e = embed(f"{title}", message)
         e.set_image(url="attachment://banner.png")
-        await channel.send(embed=e, file=await banner_file("ANNOUNCEMENT", "news from the Emerald City"))
+        await channel.send(embed=e, file=await banner_file("ANNOUNCEMENT", "the latest"))
     except discord.Forbidden:
         await reply(interaction, "I can't post in that channel.")
         return
-    await reply(interaction, "Announced! 🫧")
+    await reply(interaction, "Announced!")
 
 
 @bot.tree.error
 async def on_app_error(interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:
     logging.error("Command failed", exc_info=error)
-    await reply(interaction, "🧹 Something went wrong. Check my permissions and the console.")
+    await reply(interaction, "Something went wrong. Check my permissions and the console.")
 
 
 def run_bot(token: str) -> None:
