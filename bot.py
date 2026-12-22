@@ -180,8 +180,7 @@ class TicketPanelView(discord.ui.View):
 
         embed = discord.Embed(
             title=f"Ticket #{num:04d}",
-            description="
-".join(desc_lines),
+            description="\n".join(desc_lines),
             color=0xF8BBD0,
         )
 
@@ -458,9 +457,7 @@ async def giveaway_start(interaction: discord.Interaction, prize: str, winners: 
     winners = max(1, min(winners, 20))
     embed = discord.Embed(
         title="Giveaway",
-        description=f"Prize: **{prize}**
-Winners: **{winners}**
-Click **Enter Giveaway** to join.",
+        description=f"Prize: **{prize}**\nWinners: **{winners}**\nClick **Enter Giveaway** to join.",
         color=0xF8BBD0,
     )
     await interaction.response.send_message("Giveaway started.", ephemeral=True)
