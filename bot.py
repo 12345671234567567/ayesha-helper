@@ -170,7 +170,7 @@ class VerifyModal(discord.ui.Modal, title="Member Verification"):
             return
         role = interaction.guild.get_role(guild_cfg(interaction.guild).get("student_role", 0))
         if role is None:
-            await reply(interaction, "The member role is missing. Ask an admin to run /setup.")
+            await reply(interaction, "The member role is missing. Ask an admin to run /setup or /setverifyrole.")
             return
         try:
             await interaction.user.add_roles(role, reason="Passed verification")
@@ -415,6 +415,42 @@ async def post_panel(channel: discord.TextChannel, e: discord.Embed, view: disco
     await channel.send(embed=e, view=view)
 
 
+@bot.tree.command(name="setverifyrole", description="Set the role granted when members verify")
+@app_commands.guild_only()
+@app_commands.default_permissions(administrator=True)
+@app_commands.describe(role="The role to give verified members")
+async def set_verify_role(interaction: discord.Interaction, role: discord.Role) -> None:
+    guild = interaction.guild
+    if role >= guild.me.top_role:
+        await reply(interaction, f"Move my top role above {role.mention} in Server Settings first.")
+        return
+    if role.is_default():
+        await reply(interaction, "You can't use `@everyone` as the verify role.")
+        return
+
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    gid = str(guild.id)
+    cfg = dict(config.get(gid, {}))
+    old_role = guild.get_role(cfg.get("student_role", 0))
+    cfg["student_role"] = role.id
+    config[gid] = cfg
+    save_config()
+
+    verify_ch = guild.get_channel(cfg.get("verify", 0))
+    if isinstance(verify_ch, discord.TextChannel):
+        if old_role and old_role != role:
+            await verify_ch.set_permissions(old_role, overwrite=None)
+        await verify_ch.set_permissions(role, view_channel=False)
+
+    panel_ch = guild.get_channel(cfg.get("ticket_panel", 0))
+    if isinstance(panel_ch, discord.TextChannel):
+        if old_role and old_role != role:
+            await panel_ch.set_permissions(old_role, overwrite=None)
+        await panel_ch.set_permissions(role, view_channel=True, send_messages=False, read_message_history=True)
+
+    await reply(interaction, f"Verify role set to {role.mention}.")
+
+
 @bot.tree.command(description="Create the roles, channels and panels")
 @app_commands.guild_only()
 @app_commands.default_permissions(administrator=True)
@@ -425,7 +461,10 @@ async def setup(interaction: discord.Interaction) -> None:
 
 
 async def build_oz(guild: discord.Guild) -> discord.Role:
-    student = await get_role(guild, "student_role", STUDENT_ROLE, ROSE)
+    saved_student_id = guild_cfg(guild).get("student_role", 0)
+    student = guild.get_role(saved_student_id) if saved_student_id else None
+    if student is None:
+        student = await get_role(guild, "student_role", STUDENT_ROLE, ROSE)
     staff = await get_role(guild, "staff_role", STAFF_ROLE, SAGE)
 
     hidden = discord.PermissionOverwrite(view_channel=False)
@@ -450,6 +489,7 @@ async def build_oz(guild: discord.Guild) -> discord.Role:
     await category.edit(name=NAMES["tickets"])
 
     config[str(guild.id)] = {
+        **guild_cfg(guild),
         "student_role": student.id, "staff_role": staff.id, "welcome": welcome.id,
         "verify": verify.id, "ticket_panel": panel.id, "logs": logs.id, "tickets": category.id,
     }
