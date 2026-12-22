@@ -245,6 +245,28 @@ class TicketView(discord.ui.View):
         await reply(interaction, f"Your ticket is ready: {channel.mention}")
 
 
+# ---------------------------------------------------------------- all-in-one panel
+
+class SortingButton(discord.ui.Button):
+    def __init__(self) -> None:
+        super().__init__(label="Pink or Green?", emoji="🫧",
+                         style=discord.ButtonStyle.secondary, custom_id="wicked:sorting")
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        pink = random.randint(0, 100)
+        name = "Glinda 🫧" if pink >= 50 else "Elphaba 🧹"
+        await reply(interaction, f"You're giving {name}: {pink}% pink, {100 - pink}% green.")
+
+
+def hub_view() -> discord.ui.View:
+    """Enroll, ticket and sorting buttons on one message."""
+    view = discord.ui.View(timeout=None)
+    view.add_item(VerifyView().children[0])
+    view.add_item(TicketView().children[0])
+    view.add_item(SortingButton())
+    return view
+
+
 # ---------------------------------------------------------------- bot
 
 class WickedBot(commands.Bot):
@@ -256,7 +278,7 @@ class WickedBot(commands.Bot):
                          allowed_mentions=discord.AllowedMentions(everyone=False, roles=False))
 
     async def setup_hook(self) -> None:
-        for view in (VerifyView(), TicketView(), CloseView()):
+        for view in (VerifyView(), TicketView(), CloseView(), hub_view()):
             self.add_view(view)  # buttons keep working after restarts
         await self.tree.sync()
 
@@ -372,6 +394,7 @@ LAYOUT = [
         ("˚₊🧹・naughty-list", "news", "Warnings and reminders from the Wizard's Guard.", None),
     ]),
     ("shop", "˚₊‧ 💎 PURCHASE HERE ‧₊˚", None, [
+        ("˚₊🎛️・panel", "news", None, None),
         ("˚₊💳・payment", "news", "The owner posts payment methods here.", None),
         ("˚₊📣・oz-announcements", "news", None, "📣・oz-announcements"),
         ("˚₊🎁・discounts", "news", "Sales and offers land here.", None),
@@ -492,6 +515,8 @@ async def design(interaction: discord.Interaction) -> None:
                "Press the button and type the spell to unlock Oz.", PINK, VerifyView())
     await show(guild.get_channel(cfg["ticket_panel"]), "ASK THE WIZARD", "private help desk",
                "💚 Ask the Wizard", "Need help? Open a private ticket below.", EMERALD, TicketView())
+    await show(channel_named("panel"), "CONTROL PANEL", "everything in one place", "🎛️ Oz Control Panel",
+               "Enroll, open a ticket or get sorted.", PINK, hub_view())
     await reply(interaction, f"✨ Oz is decorated! Say hi in {general.mention}.")
 
 
@@ -507,6 +532,50 @@ async def status(interaction: discord.Interaction, state: str) -> None:
     await interaction.response.defer(ephemeral=True, thinking=True)
     await channel.edit(name=STATUSES[state])  # Discord limits renames to about 2 per 10 minutes
     await reply(interaction, f"Status set to {state}.")
+
+
+@bot.tree.command(description="Put a panel in any channel")
+@app_commands.guild_only()
+@app_commands.default_permissions(administrator=True)
+@app_commands.describe(title="Custom panels only", message="Custom panels only",
+                       link="Custom panels only: adds a button that opens this https link")
+@app_commands.choices(kind=[app_commands.Choice(name=n, value=v) for n, v in (
+    ("everything", "all"), ("verify", "verify"), ("tickets", "ticket"), ("custom", "custom"))])
+async def panel(interaction: discord.Interaction, kind: str, channel: discord.TextChannel,
+                title: app_commands.Range[str, 1, 200] | None = None,
+                message: app_commands.Range[str, 1, 2000] | None = None,
+                link: app_commands.Range[str, 1, 500] | None = None) -> None:
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    if kind == "custom":
+        if not title or not message:
+            await reply(interaction, "A custom panel needs a title and a message.")
+            return
+        if link and not link.startswith("https://"):
+            await reply(interaction, "The link must start with https://")
+            return
+        view = None
+        if link:
+            view = discord.ui.View(timeout=None)
+            view.add_item(discord.ui.Button(label="Open", emoji="✨", url=link))
+        card = ("OZ PANEL", "Emerald City", title, message, PINK, view)
+    else:
+        if not guild_cfg(interaction.guild):
+            await reply(interaction, "Run /design first.")
+            return
+        card = {
+            "all": ("CONTROL PANEL", "everything in one place", "🎛️ Oz Control Panel",
+                    "Enroll, open a ticket or get sorted.", PINK, hub_view()),
+            "verify": ("SHIZ UNIVERSITY", "enrollment is open", "🪄 Shiz University Enrollment",
+                       "Press the button and type the spell to unlock Oz.", PINK, VerifyView()),
+            "ticket": ("ASK THE WIZARD", "private help desk", "💚 Ask the Wizard",
+                       "Need help? Open a private ticket below.", EMERALD, TicketView()),
+        }[kind]
+    try:
+        await show(channel, *card)
+    except discord.Forbidden:
+        await reply(interaction, f"I can't post in {channel.mention}. Check my permissions there.")
+        return
+    await reply(interaction, f"Panel is up in {channel.mention}.")
 
 
 @bot.tree.command(description="Find out if you're more Glinda or Elphaba")
