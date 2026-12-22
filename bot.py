@@ -329,6 +329,10 @@ async def on_app_error(interaction: discord.Interaction, error: app_commands.App
     await reply(interaction, "🧹 Something went wrong. Check my permissions and the console.")
 
 
+def run_bot(token: str) -> None:
+    bot.run(token, root_logger=True)
+
+
 if __name__ == "__main__":
     token = os.getenv("DISCORD_TOKEN")
     if not token:
